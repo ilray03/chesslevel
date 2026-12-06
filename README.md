@@ -1,5 +1,7 @@
 # ChessLevel — From Any Level to Elite Chess Mastery
 
+Live demo (GitHub Pages): **https://ilray03.github.io/chesslevel/**
+
 **ChessLevel** is an interactive, gamified chess training web app built to take players from **any starting level** (Complete Beginner to Advanced) toward an **Elite Grandmaster mindset** using easy mental frameworks, Secret/Genie shortcuts, and effortless spaced-repetition memorization.
 
 ## Core Modes
