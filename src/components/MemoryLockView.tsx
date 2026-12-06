@@ -36,8 +36,9 @@ export const MemoryLockView: React.FC<MemoryLockViewProps> = ({
   const [stepIdx, setStepIdx] = useState(0);
   const [lastMove, setLastMove] = useState<{ from: string; to: string } | null>(null);
   const [mistakes, setMistakes] = useState(0);
+  const [forceArrow, setForceArrow] = useState(false);
   const [finished, setFinished] = useState(false);
-  const [status, setStatus] = useState<string>('Play the first memorized move on the board!');
+  const [status, setStatus] = useState<string>('Follow the green arrow to memorize step 1!');
   const [isAnimating, setIsAnimating] = useState(false);
 
   const dueCount = useMemo(
@@ -52,36 +53,22 @@ export const MemoryLockView: React.FC<MemoryLockViewProps> = ({
     setStepIdx(0);
     setLastMove(null);
     setMistakes(0);
+    setForceArrow(false);
     setFinished(false);
     setIsAnimating(false);
     setStatus(
       nextMode === 'guided'
-        ? 'Guided Mode: follow the glowing arrows & story hook to lock the pattern into memory!'
-        : 'Blind Memory Test: no arrows! Play the entire sequence from pure memory.'
+        ? 'Guided: follow the arrows + story to lock the moves in.'
+        : 'Blind Test: play from memory!'
     );
   };
 
   const currentStep = activeDeck.sequence[stepIdx];
 
-  const handleMove = (move: Move) => {
-    if (finished || isAnimating || !currentStep) return;
-
-    const after = new Chess(fen);
-    after.move(move);
-
-    if (!matchAcceptedMove(after, move, [currentStep.move])) {
-      soundFX.error(soundEnabled);
-      setMistakes((m) => m + 1);
-      setStatus(
-        recallMode === 'guided'
-          ? `Close! Follow the arrow or hint: ${currentStep.explanation}`
-          : `Oops — check your Story Hook ("${activeDeck.visualCue}") or switch to Guided Mode for a quick refresher!`
-      );
-      return;
-    }
-
+  const advanceStep = (after: Chess, move: Move) => {
     setFen(after.fen());
     setLastMove({ from: move.from, to: move.to });
+    setForceArrow(false);
     soundFX.move(soundEnabled);
 
     const isLast = stepIdx + 1 >= activeDeck.sequence.length;
@@ -98,15 +85,48 @@ export const MemoryLockView: React.FC<MemoryLockViewProps> = ({
         }
         setStepIdx(stepIdx + 1);
         setIsAnimating(false);
-        setStatus(currentStep.replyNote ?? 'Your turn — play the next memorized move!');
-      }, 420);
+        setStatus(currentStep.replyNote ?? 'Play next move!');
+      }, 400);
     } else if (!isLast) {
       setStepIdx(stepIdx + 1);
       setStatus(`${currentStep.move}! ${currentStep.explanation}`);
     } else {
       setFinished(true);
       soundFX.levelUp(soundEnabled);
-      setStatus(`Memory Locked! ${currentStep.explanation}`);
+      setStatus(`Locked into memory! ${currentStep.explanation}`);
+    }
+  };
+
+  const handleMove = (move: Move) => {
+    if (finished || isAnimating || !currentStep) return;
+
+    const after = new Chess(fen);
+    after.move(move);
+
+    if (!matchAcceptedMove(after, move, [currentStep.move])) {
+      soundFX.error(soundEnabled);
+      const nextMistakes = mistakes + 1;
+      setMistakes(nextMistakes);
+      if (nextMistakes >= 2) {
+        setForceArrow(true);
+        setStatus(`Hint arrow unlocked: ${currentStep.explanation}`);
+      } else {
+        setStatus(`Try again — Cue: ${activeDeck.visualCue}`);
+      }
+      return;
+    }
+
+    advanceStep(after, move);
+  };
+
+  const handleShowMove = () => {
+    if (finished || isAnimating || !currentStep) return;
+    const temp = new Chess(fen);
+    try {
+      const mv = temp.move(currentStep.move);
+      if (mv) advanceStep(temp, mv);
+    } catch {
+      // ignore
     }
   };
 
@@ -114,42 +134,34 @@ export const MemoryLockView: React.FC<MemoryLockViewProps> = ({
     onRateCard(activeDeck.id, quality);
     soundFX.success(soundEnabled);
     const nextDue = MEMORY_DECKS.find((d) => d.id !== activeDeck.id && isCardDue(srsCards[d.id]));
-    if (nextDue) {
-      loadDeck(nextDue, 'blind');
-    } else {
-      loadDeck(activeDeck, 'blind');
-    }
+    loadDeck(nextDue ?? activeDeck, 'blind');
   };
 
   return (
-    <div className="space-y-6">
-      <div className="p-5 sm:p-6 rounded-3xl bg-gradient-to-r from-sky-500/15 via-slate-900 to-emerald-500/15 border border-sky-400/25 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="space-y-5">
+      <div className="p-4 sm:p-5 rounded-3xl bg-gradient-to-r from-sky-500/15 via-slate-900 to-emerald-500/15 border border-sky-400/25 flex items-center justify-between gap-4">
         <div>
-          <div className="inline-flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-sky-300 mb-1">
-            <Brain className="w-4 h-4" /> Memory Lock · Easy Spaced Repetition
+          <div className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-sky-300">
+            <Brain className="w-4 h-4" /> Memory Lock
           </div>
-          <h2 className="text-2xl font-extrabold text-white">
-            Memorize Openings, Traps & GM Combos Effortlessly
+          <h2 className="text-xl sm:text-2xl font-extrabold text-white mt-0.5">
+            Memorize Openings & Combos in 2 Steps
           </h2>
-          <p className="text-sm text-slate-300 mt-1">
-            Step 1: Learn with a vivid Story Hook + Arrows. Step 2: Test from Blind Memory. Our SM-2 scheduler brings lines back right before you’d forget!
-          </p>
         </div>
-        <div className="shrink-0 px-4 py-2.5 rounded-2xl bg-slate-900/90 border border-white/10 text-center">
-          <div className="text-2xl font-extrabold text-sky-300">{dueCount}</div>
-          <div className="text-[11px] font-semibold text-slate-400">Due for Review</div>
+        <div className="shrink-0 px-4 py-2 rounded-2xl bg-slate-900/90 border border-white/10 text-center">
+          <div className="text-xl font-extrabold text-sky-300">{dueCount}</div>
+          <div className="text-[10px] font-semibold text-slate-400">Due Now</div>
         </div>
       </div>
 
-      {/* Category Filter */}
       <div className="flex flex-wrap gap-2">
         {(
           [
-            ['all', 'All Decks'],
+            ['all', 'All'],
             ['opening', 'Openings'],
-            ['tactic', 'Anti-Traps & Tactics'],
+            ['tactic', 'Anti-Traps'],
             ['secret', 'GM Combos'],
-            ['endgame', 'Endgame Codes'],
+            ['endgame', 'Endgames'],
           ] as const
         ).map(([key, label]) => (
           <button
@@ -167,9 +179,8 @@ export const MemoryLockView: React.FC<MemoryLockViewProps> = ({
         ))}
       </div>
 
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-        {/* Deck Selector */}
-        <div className="xl:col-span-4 space-y-2.5">
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+        <div className="xl:col-span-4 space-y-2">
           {filteredDecks.map((deck) => {
             const cardState = srsCards[deck.id];
             const due = isCardDue(cardState);
@@ -179,14 +190,14 @@ export const MemoryLockView: React.FC<MemoryLockViewProps> = ({
                 key={deck.id}
                 type="button"
                 onClick={() => loadDeck(deck, recallMode)}
-                className={`w-full text-left p-4 rounded-2xl border transition ${
+                className={`w-full text-left p-3.5 rounded-2xl border transition ${
                   isSelected
-                    ? 'bg-sky-500/15 border-sky-400/60 shadow-lg shadow-sky-500/10'
+                    ? 'bg-sky-500/15 border-sky-400/60'
                     : 'bg-slate-900/70 border-white/10 hover:bg-slate-800/70'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2 mb-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  <span className="text-[10px] font-bold uppercase text-slate-400">
                     {deck.levelLabel}
                   </span>
                   <span
@@ -198,39 +209,37 @@ export const MemoryLockView: React.FC<MemoryLockViewProps> = ({
                   </span>
                 </div>
                 <h3 className="font-bold text-white text-sm">{deck.title}</h3>
-                <p className="text-xs text-slate-400 mt-1 line-clamp-2">{deck.visualCue}</p>
               </button>
             );
           })}
         </div>
 
-        {/* Interactive Trainer */}
-        <div className="xl:col-span-8 grid grid-cols-1 lg:grid-cols-12 gap-6 bg-slate-900/80 border border-white/10 rounded-3xl p-5 sm:p-6">
+        <div className="xl:col-span-8 grid grid-cols-1 lg:grid-cols-12 gap-5 bg-slate-900/80 border border-white/10 rounded-3xl p-5">
           <div className="lg:col-span-7 flex flex-col items-center">
-            <div className="w-full flex items-center justify-between mb-3 gap-2">
+            <div className="w-full max-w-[490px] flex items-center justify-between mb-2.5 gap-2">
               <div className="inline-flex rounded-xl bg-slate-800 p-1 border border-white/10">
                 <button
                   type="button"
                   onClick={() => loadDeck(activeDeck, 'guided')}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                  className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
                     recallMode === 'guided' ? 'bg-emerald-400 text-slate-950' : 'text-slate-300'
                   }`}
                 >
-                  <Eye className="w-3.5 h-3.5" /> Guided Arrows
+                  <Eye className="w-3.5 h-3.5" /> Guided
                 </button>
                 <button
                   type="button"
                   onClick={() => loadDeck(activeDeck, 'blind')}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                  className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
                     recallMode === 'blind' ? 'bg-amber-400 text-slate-950' : 'text-slate-300'
                   }`}
                 >
-                  <EyeOff className="w-3.5 h-3.5" /> Blind Recall
+                  <EyeOff className="w-3.5 h-3.5" /> Memory Test
                 </button>
               </div>
 
               <span className="text-xs font-bold text-slate-400">
-                Move {Math.min(stepIdx + 1, activeDeck.sequence.length)} / {activeDeck.sequence.length}
+                {Math.min(stepIdx + 1, activeDeck.sequence.length)}/{activeDeck.sequence.length}
               </span>
             </div>
 
@@ -238,7 +247,7 @@ export const MemoryLockView: React.FC<MemoryLockViewProps> = ({
               fen={fen}
               orientation={activeDeck.playerColor}
               interactive={!finished && !isAnimating}
-              arrows={recallMode === 'guided' && !finished ? currentStep?.arrows ?? [] : []}
+              arrows={(recallMode === 'guided' || forceArrow) && !finished ? currentStep?.arrows ?? [] : []}
               lastMove={lastMove}
               onMove={handleMove}
               boardTheme={boardTheme}
@@ -246,90 +255,94 @@ export const MemoryLockView: React.FC<MemoryLockViewProps> = ({
           </div>
 
           <div className="lg:col-span-5 flex flex-col justify-between space-y-4">
-            <div className="space-y-4">
-              <div>
-                <span className="text-[11px] font-bold uppercase tracking-wider text-sky-300">
-                  {activeDeck.levelLabel}
-                </span>
-                <h3 className="text-xl font-extrabold text-white mt-0.5">{activeDeck.title}</h3>
-              </div>
+            <div className="space-y-3">
+              <h3 className="text-xl font-extrabold text-white">{activeDeck.title}</h3>
 
-              <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-400/30">
-                <div className="text-[11px] font-bold uppercase tracking-wider text-amber-300 mb-1 flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5" /> Easy Memory Story
+              <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-400/30">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-amber-300 mb-0.5 flex items-center gap-1">
+                  <Sparkles className="w-3 h-3" /> Memory Story
                 </div>
-                <p className="text-xs sm:text-sm text-amber-100 leading-relaxed font-medium">
+                <p className="text-xs sm:text-sm text-amber-100 font-semibold">
                   {activeDeck.memoryHook}
                 </p>
               </div>
 
               <div
-                className={`p-4 rounded-2xl border text-sm font-medium leading-relaxed ${
+                className={`p-3.5 rounded-2xl border text-sm font-semibold ${
                   finished
                     ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-200'
-                    : 'bg-slate-800/80 border-white/10 text-slate-200'
+                    : 'bg-slate-800/80 border-white/10 text-slate-100'
                 }`}
               >
                 {status}
               </div>
 
               {finished && (
-                <div className="p-4 rounded-2xl bg-slate-800/90 border border-sky-400/35 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-extrabold uppercase tracking-wider text-sky-300 flex items-center gap-1.5">
-                      <CheckCircle2 className="w-4 h-4" /> How easy was that?
+                <div className="p-3.5 rounded-2xl bg-slate-800/90 border border-sky-400/35 space-y-2.5">
+                  <div className="flex items-center justify-between text-xs font-bold text-sky-300">
+                    <span className="inline-flex items-center gap-1">
+                      <CheckCircle2 className="w-4 h-4" /> Rate Recall
                     </span>
-                    <span className="text-[11px] text-slate-400">Mistakes: {mistakes}</span>
+                    <span className="text-slate-400">Mistakes: {mistakes}</span>
                   </div>
                   <div className="grid grid-cols-2 gap-2">
                     <button
                       type="button"
                       onClick={() => handleRate(1)}
-                      className="py-2 px-3 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/30 text-rose-200 text-xs font-bold"
+                      className="py-2 px-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 text-xs font-bold"
                     >
-                      Forgot (6h)
+                      Again (6h)
                     </button>
                     <button
                       type="button"
                       onClick={() => handleRate(3)}
-                      className="py-2 px-3 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/30 text-amber-200 text-xs font-bold"
+                      className="py-2 px-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 text-xs font-bold"
                     >
-                      With Effort (1d)
+                      Hard (1d)
                     </button>
                     <button
                       type="button"
                       onClick={() => handleRate(4)}
-                      className="py-2 px-3 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/30 text-sky-200 text-xs font-bold"
+                      className="py-2 px-2 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 text-sky-200 text-xs font-bold"
                     >
-                      Solid (3d)
+                      Good (3d)
                     </button>
                     <button
                       type="button"
                       onClick={() => handleRate(5)}
-                      className="py-2 px-3 rounded-xl bg-emerald-500/25 hover:bg-emerald-500/35 border border-emerald-400/40 text-emerald-200 text-xs font-bold inline-flex items-center justify-center gap-1"
+                      className="py-2 px-2 rounded-xl bg-emerald-500/25 hover:bg-emerald-500/35 text-emerald-200 text-xs font-bold inline-flex items-center justify-center gap-1"
                     >
-                      <Zap className="w-3.5 h-3.5" /> Genie!
+                      <Zap className="w-3.5 h-3.5" /> Easy!
                     </button>
                   </div>
                 </div>
               )}
             </div>
 
-            <div className="flex gap-2 pt-2 border-t border-white/10">
+            <div className="flex flex-wrap gap-2 pt-2 border-t border-white/10">
+              {!finished && (
+                <button
+                  type="button"
+                  onClick={handleShowMove}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 text-xs font-bold border border-emerald-400/30"
+                >
+                  <Eye className="w-3.5 h-3.5" /> Show Move
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => loadDeck(activeDeck, recallMode)}
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold border border-white/10"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold border border-white/10"
               >
-                <RotateCcw className="w-4 h-4" /> Restart Line
+                <RotateCcw className="w-3.5 h-3.5" /> Reset
               </button>
               {recallMode === 'guided' && (
                 <button
                   type="button"
                   onClick={() => loadDeck(activeDeck, 'blind')}
-                  className="flex-1 py-2.5 px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold transition"
+                  className="flex-1 py-2 px-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold transition"
                 >
-                  Test From Memory →
+                  Test Memory →
                 </button>
               )}
             </div>

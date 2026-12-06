@@ -1,4 +1,5 @@
 export type SkillTierId =
+  | 'newcomer'
   | 'beginner'
   | 'explorer'
   | 'tactician'
@@ -47,6 +48,7 @@ export interface LessonItem {
   genieMnemonic: string;
   fen: string;
   playerColor: 'w' | 'b';
+  autoGuide?: boolean;
   steps: ChallengeStep[];
 }
 

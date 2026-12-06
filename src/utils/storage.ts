@@ -3,8 +3,8 @@ import type { UserProgress } from '../types/chess';
 const STORAGE_KEY = 'chesslevel_progress_v1';
 
 export const DEFAULT_PROGRESS: UserProgress = {
-  startingTier: 'beginner',
-  selectedTier: 'beginner',
+  startingTier: 'newcomer',
+  selectedTier: 'newcomer',
   placementCompleted: false,
   xp: 0,
   streakDays: 1,

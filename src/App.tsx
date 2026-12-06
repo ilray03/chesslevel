@@ -25,10 +25,26 @@ import { SkillPathView } from './components/SkillPathView';
 
 type AppTab = 'path' | 'secrets' | 'memory' | 'sparring';
 
+function getInitialTab(): AppTab {
+  if (typeof window === 'undefined') return 'path';
+  const param = new URLSearchParams(window.location.search).get('tab');
+  if (param === 'secrets' || param === 'memory' || param === 'sparring' || param === 'path') {
+    return param;
+  }
+  return 'path';
+}
+
+function shouldSkipOnboarding(): boolean {
+  if (typeof window === 'undefined') return false;
+  return new URLSearchParams(window.location.search).get('skipOnboarding') === '1';
+}
+
 export default function App() {
   const [progress, setProgress] = useState<UserProgress>(() => loadProgress());
-  const [activeTab, setActiveTab] = useState<AppTab>('path');
-  const [showPlacement, setShowPlacement] = useState<boolean>(() => !loadProgress().placementCompleted);
+  const [activeTab, setActiveTab] = useState<AppTab>(() => getInitialTab());
+  const [showPlacement, setShowPlacement] = useState<boolean>(
+    () => !shouldSkipOnboarding() && !loadProgress().placementCompleted
+  );
   const [boardTheme, setBoardTheme] = useState<'emerald' | 'walnut' | 'midnight'>('emerald');
 
   useEffect(() => {
@@ -144,7 +160,7 @@ export default function App() {
                 </span>
               </div>
               <p className="text-xs text-slate-400">
-                Easy Methods · GM Secrets · Effortless Memory
+                0 Skills to Elite · Guided & Easy
               </p>
             </div>
           </div>

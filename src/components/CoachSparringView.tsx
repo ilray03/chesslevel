@@ -148,15 +148,12 @@ export const CoachSparringView: React.FC<CoachSparringViewProps> = ({
     <div className="space-y-6">
       <div className="p-5 sm:p-6 rounded-3xl bg-gradient-to-r from-emerald-500/15 via-slate-900 to-amber-500/15 border border-emerald-400/25 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <div className="inline-flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-emerald-300 mb-1">
+          <div className="inline-flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-emerald-300 mb-0.5">
             <Swords className="w-4 h-4" /> Smart Sparring Arena
           </div>
-          <h2 className="text-2xl font-extrabold text-white">
-            Play With Live GM Coach Radar
+          <h2 className="text-xl sm:text-2xl font-extrabold text-white">
+            Play vs Bot With Live Coach Radar
           </h2>
-          <p className="text-sm text-slate-300 mt-1">
-            Practice what you learned against an adjustable-strength engine. Toggle the Coach Radar for live loose-piece warnings and CCT alerts!
-          </p>
         </div>
 
         <div className="flex flex-wrap gap-2">
